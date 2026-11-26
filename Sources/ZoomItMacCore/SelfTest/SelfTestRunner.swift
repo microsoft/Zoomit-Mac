@@ -34,6 +34,8 @@ public enum SelfTestRunner {
         try testZoomAnimationTimingAndEndpoints()
         try testZoomAnimationRetargeting()
         try testViewportSourceRect()
+        try testFlashlightFadeAndRadius()
+        try testFlashlightRendering()
         try testViewportContentPointMapping()
         try testViewportContentToDestinationTransform()
         try testFreehandAnnotationLifecycle()
@@ -105,6 +107,65 @@ public enum SelfTestRunner {
             AppInfo.resolveVersion(from: nil) == "Development",
             "Expected an unbundled development build to identify itself as Development"
         )
+    }
+
+    private static func testFlashlightFadeAndRadius() throws {
+        var flashlight = Flashlight()
+        flashlight.changeRadius(notches: 1)
+        try expect(!flashlight.isAnimating, "Expected a disabled flashlight to ignore resizing")
+
+        flashlight.toggle()
+        flashlight.advance(by: 0.05)
+        try expect(abs(flashlight.shadow - 0.3) < 0.000001, "Expected the shadow to fade in over time")
+        flashlight.advance(by: 1)
+        try expect(flashlight.shadow == Flashlight.maxShadow, "Expected the shadow to stop at its maximum")
+        try expect(!flashlight.isAnimating, "Expected the fade to finish")
+
+        var sparseFrames = flashlight
+        flashlight.changeRadius(notches: 1)
+        sparseFrames.changeRadius(notches: 1)
+        for _ in 0..<30 {
+            flashlight.advance(by: 1.0 / 60.0)
+        }
+        sparseFrames.advance(by: 0.5)
+        try expect(abs(flashlight.radius - sparseFrames.radius) < 0.000001, "Expected resizing to ignore frame rate")
+        try expect(flashlight.radius > Flashlight.defaultRadius, "Expected a positive notch to widen the circle")
+
+        flashlight.changeRadius(notches: -1000)
+        flashlight.advance(by: 1)
+        try expect(flashlight.radius == Flashlight.radiusRange.lowerBound, "Expected the radius to clamp")
+        try expect(!flashlight.isAnimating, "Expected clamping to stop the resize")
+
+        flashlight.toggle()
+        flashlight.advance(by: 1)
+        try expect(!flashlight.isVisible && !flashlight.isAnimating, "Expected the shadow to fade out")
+    }
+
+    private static func testFlashlightRendering() throws {
+        let side = 400
+        guard let context = CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            throw SelfTestError.failure("Could not create a flashlight test context")
+        }
+        var flashlight = Flashlight()
+        flashlight.toggle()
+        flashlight.advance(by: 1)
+        flashlight.draw(
+            in: context,
+            bounds: CGRect(x: 0, y: 0, width: side, height: side),
+            center: CGPoint(x: 200, y: 200),
+            zoomScale: 1.5
+        )
+        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else {
+            throw SelfTestError.failure("Could not read the flashlight test pixels")
+        }
+        func alpha(x: Int, y: Int) -> UInt8 { data[(y * side + x) * 4 + 3] }
+
+        try expect(alpha(x: 200, y: 200) == 0, "Expected the pointer area to stay clear")
+        try expect(alpha(x: 340, y: 200) == 0, "Expected the circle to scale with zoom")
+        try expect(abs(Int(alpha(x: 360, y: 200)) - 204) <= 1, "Expected 80% shadow outside the circle")
     }
 
     private static func testViewportClampsZoom() throws {

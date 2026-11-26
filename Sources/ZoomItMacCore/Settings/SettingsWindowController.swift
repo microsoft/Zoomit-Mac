@@ -633,7 +633,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
 
     private func makeZoomTab() -> NSView {
         let help = makeLabel(
-            "After toggling ZoomIt you can zoom in and out with the mouse wheel or Option+Up and Option+Down, and pan by moving the mouse. Exit zoom mode with Escape or by pressing the right mouse button.",
+            "After toggling ZoomIt you can zoom in and out with the mouse wheel or Option+Up and Option+Down, and pan by moving the mouse. Exit zoom mode with Escape or by pressing the right mouse button. Press S to toggle a flashlight around the pointer, and hold Control while scrolling to resize it.",
             wraps: true
         )
 
