@@ -41,6 +41,9 @@ final class ZoomCanvasView: NSView {
     private var regionDictationGeneration = 0
     private var scrollZoomAccumulator: CGFloat = 0
     private let smoothImage: Bool
+    private var flashlight = Flashlight()
+    private var flashlightTimer: Timer?
+    private var flashlightTickTime: TimeInterval = 0
 
     private enum BlankScreen {
         case black
@@ -183,6 +186,13 @@ final class ZoomCanvasView: NSView {
             drawTypingCaret(in: context, source: source)
         }
         context.restoreGState()
+
+        flashlight.draw(
+            in: context,
+            bounds: bounds,
+            center: pointerViewPoint,
+            zoomScale: source.width > 0 ? bounds.width / source.width : 1
+        )
 
         if isDrawingMode && !isDrawingShapeStroke {
             drawCursorIndicator(in: context, source: source)
@@ -347,6 +357,17 @@ final class ZoomCanvasView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        // Ctrl+scroll resizes the flashlight while it is on, taking priority over
+        // zoom, pen width and font size.
+        if flashlight.isEnabled && event.modifierFlags.contains(.control) {
+            let delta = event.scrollingDeltaY
+            guard delta != 0 else { return }
+            // Trackpads report many small pixel deltas; wheels report notches.
+            flashlight.changeRadius(notches: event.hasPreciseScrollingDeltas ? delta / 10 : (delta > 0 ? 1 : -1))
+            startFlashlightAnimation()
+            return
+        }
+
         if interactionMode == .typing {
             if event.scrollingDeltaY > 0 {
                 commandSink(.increaseFontSize)
@@ -514,6 +535,7 @@ final class ZoomCanvasView: NSView {
         case "t":
             // T enters typing mode left-justified; Shift+T right-justified.
             commandSink(.toggleTyping(rightAligned: event.modifierFlags.contains(.shift)))
+        case "s": toggleFlashlight()
         case "[": commandSink(.decreasePenWidth)
         case "]": commandSink(.increasePenWidth)
         default: return nil
@@ -526,6 +548,39 @@ final class ZoomCanvasView: NSView {
     private func toggleBlankScreen(_ screen: BlankScreen) {
         blankScreen = (blankScreen == screen) ? nil : screen
         needsDisplay = true
+    }
+
+    private func toggleFlashlight() {
+        syncPointerViewPointFromMouse()
+        flashlight.toggle()
+        startFlashlightAnimation()
+    }
+
+    private func startFlashlightAnimation() {
+        guard flashlightTimer == nil else { return }
+        flashlightTickTime = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleFlashlightTick()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        flashlightTimer = timer
+    }
+
+    private func handleFlashlightTick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        flashlight.advance(by: now - flashlightTickTime)
+        flashlightTickTime = now
+        needsDisplay = true
+        if !flashlight.isAnimating {
+            stopFlashlightAnimation()
+        }
+    }
+
+    private func stopFlashlightAnimation() {
+        flashlightTimer?.invalidate()
+        flashlightTimer = nil
     }
 
     enum WhiteBlackKeyAction: Equatable { case blankScreen, highlightColor, penColor }
@@ -609,6 +664,8 @@ final class ZoomCanvasView: NSView {
         // prevents the view from jumping when leaving drawing mode.
         if restoreCursor, let anchor = latestCursorLocation {
             warpCursor(toGlobal: anchor)
+            // Warping sends no mouse event, so move the flashlight along.
+            syncPointerViewPointFromMouse()
         }
         updateLiveZoomInteractivity()
     }
@@ -747,6 +804,7 @@ final class ZoomCanvasView: NSView {
         regionDictationSession?.cancel()
         regionDictationSession = nil
         popRegionCursor()
+        stopFlashlightAnimation()
         stopLiveMouseTracking()
         stopDrawingRightClickMonitor()
         showSystemCursor()
@@ -820,6 +878,7 @@ final class ZoomCanvasView: NSView {
         // source-rect math anchors the point under the cursor to itself, so the
         // content beneath the cursor stays aligned for accurate clicks.
         latestCursorLocation = NSEvent.mouseLocation
+        syncPointerViewPointFromMouse()
         needsDisplay = true
     }
 

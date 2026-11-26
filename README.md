@@ -31,6 +31,7 @@ brew uninstall --cask zoomit
 - Time-based, eased zoom animations for static and live zoom, with continuous
   motion when retargeting and no slowdown from delayed animation frames.
 - Draw-without-zoom mode for annotating the screen at 1x.
+- Flashlight effect that spotlights the area around the pointer.
 - Pen, line, rectangle, ellipse, arrow, highlighter, undo, erase, blank-screen sketch pads, and typing annotations.
 - Viewport screenshot copy/save and region snip copy/save.
 - Optional snip dictation that records speech during a clipboard snip and copies the image and transcript together.
@@ -99,6 +100,7 @@ All global hotkeys are configurable in Settings. While zoomed, use `Option+Up` a
 - Press `R/G/B/O/Y/P/W/K` for red, green, blue, orange, yellow, pink, white, or black; hold `Shift` with a color for highlighter ink.
 - Press `T` for typing mode, `Shift+T` for right-aligned typing, and `Up` / `Down` or the mouse wheel to adjust font size.
 - Use `Command+Z` to undo and `E` to erase annotations.
+- Press `S` to toggle the flashlight (spotlight), which dims everything except a circle around the pointer; hold `Control` and scroll to resize it. In live zoom, enter drawing mode first to toggle or resize it. The effect is modeled on [boomer](https://github.com/tsoding/boomer).
 
 ## Snip And OCR
 
