@@ -1,0 +1,29 @@
+name: Validate DemoType Clear port
+
+on:
+  push:
+    branches: [port/demotype-clear-powertoys-52389-20261127]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build
+        run: swift build
+      - name: Debug functional tests
+        shell: pwsh
+        run: ./Tests/Invoke-FunctionalTests.ps1
+      - name: Release build
+        run: swift build -c release
+      - name: Release functional tests
+        shell: pwsh
+        run: ./Tests/Invoke-FunctionalTests.ps1 -Configuration release
+      - name: App Store build and product-surface tests
+        run: swift run -Xswiftc -DZOOMIT_APP_STORE ZoomItMacSelfTest

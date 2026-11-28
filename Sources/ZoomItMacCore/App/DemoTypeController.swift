@@ -234,8 +234,12 @@ final class DemoTypeController {
 
     static func configuredTextForTesting(settingsStore: SettingsStore) throws -> String {
         let controller = DemoTypeController(settingsStore: settingsStore)
-        try controller.loadTextIfNeeded(settings: settingsStore.load())
-        return controller.text
+        return try controller.configuredTextForTesting()
+    }
+
+    func configuredTextForTesting() throws -> String {
+        try loadTextIfNeeded(settings: settingsStore.load())
+        return text
     }
 
     static func pauseSecondsForTesting(_ value: String) -> Int? {

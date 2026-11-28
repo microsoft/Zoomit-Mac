@@ -67,6 +67,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     #if !ZOOMIT_APP_STORE
     // DemoType tab controls.
     private weak var demoTypeFileField: NSTextField?
+    private weak var demoTypeClearButton: NSButton?
     #endif
 
     // Webcam controls.
@@ -156,6 +157,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         recordHotKeyButton?.title = recordHotKeyDisplayString()
         #if !ZOOMIT_APP_STORE
         demoTypeHotKeyButton?.title = demoTypeHotKeyDisplayString()
+        updateDemoTypeFileControls()
         #endif
         panoramaHotKeyButton?.title = panoramaHotKeyDisplayString()
         demoMirrorHotKeyButton?.title = demoMirrorHotKeyDisplayString()
@@ -1789,7 +1791,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
     #if !ZOOMIT_APP_STORE
     // MARK: - DemoType tab
 
-    private func makeDemoTypeTab() -> NSView {
+    func makeDemoTypeTab() -> NSView {
         let help = makeLabel(
             "DemoType has ZoomIt type text specified in the input file when you enter the DemoType toggle. Simply separate snippets with the [end] keyword.",
             wraps: true
@@ -1816,10 +1818,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         let hotKeyRow = makeRow([makeLabel("DemoType toggle:"), demoTypeHotKeyButton])
 
         let fileField = makePathField(settings.demoTypeFile)
+        fileField.identifier = NSUserInterfaceItemIdentifier("ZoomItDemoTypeFile")
         demoTypeFileField = fileField
         let browseButton = NSButton(title: "...", target: self, action: #selector(chooseDemoTypeFile(_:)))
         browseButton.bezelStyle = .rounded
-        let fileRow = makeRow([makeLabel("Input file:"), fileField, browseButton])
+        browseButton.identifier = NSUserInterfaceItemIdentifier("ZoomItDemoTypeBrowseButton")
+        let clearButton = NSButton(title: "Clear", target: self, action: #selector(clearDemoTypeFile(_:)))
+        clearButton.bezelStyle = .rounded
+        clearButton.identifier = NSUserInterfaceItemIdentifier("ZoomItDemoTypeClearButton")
+        demoTypeClearButton = clearButton
+        updateDemoTypeFileControls()
+        let fileRow = makeRow([makeLabel("Input file:"), fileField, browseButton, clearButton])
 
         let speedSlider = NSSlider(value: Double(min(max(settings.demoTypeSpeed, 10), 100)), minValue: 10, maxValue: 100, target: self, action: #selector(demoTypeSpeedChanged(_:)))
         speedSlider.translatesAutoresizingMaskIntoConstraints = false
@@ -1837,9 +1846,23 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTableViewDat
         panel.canChooseDirectories = false
         panel.title = "ZoomIt: Specify DemoType File"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        settings.demoTypeFile = url.path
-        demoTypeFileField?.stringValue = url.path
+        setDemoTypeFile(url.path)
+    }
+
+    @objc private func clearDemoTypeFile(_ sender: NSButton) {
+        setDemoTypeFile("")
+    }
+
+    func setDemoTypeFile(_ path: String) {
+        settings.demoTypeFile = path
+        updateDemoTypeFileControls()
         persist()
+    }
+
+    private func updateDemoTypeFileControls() {
+        let hasFile = !settings.demoTypeFile.isEmpty
+        demoTypeFileField?.stringValue = hasFile ? settings.demoTypeFile : "No file selected"
+        demoTypeClearButton?.isEnabled = hasFile
     }
 
     @objc private func demoTypeSpeedChanged(_ sender: NSSlider) {

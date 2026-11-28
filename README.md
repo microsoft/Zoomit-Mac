@@ -57,7 +57,13 @@ swift run ZoomItMacSelfTest
 swift run ZoomIt
 ```
 
-The self-test covers viewport math, annotation lifecycle/rendering, settings persistence, and panorama stitcher regressions.
+The self-test covers viewport math, annotation lifecycle/rendering, settings persistence,
+DemoType file selection/Clear controls and cached-source rejection, and panorama stitcher regressions.
+The dependency-free PowerShell runner can execute a built self-test from any working directory:
+
+```powershell
+pwsh -File Tests/Invoke-FunctionalTests.ps1
+```
 
 Run the sandbox product-surface tests with the App Store compiler condition:
 
@@ -99,6 +105,18 @@ All global hotkeys are configurable in Settings. While zoomed, use `Option+Up` a
 - Press `R/G/B/O/Y/P/W/K` for red, green, blue, orange, yellow, pink, white, or black; hold `Shift` with a color for highlighter ink.
 - Press `T` for typing mode, `Shift+T` for right-aligned typing, and `Up` / `Down` or the mouse wheel to adjust font size.
 - Use `Command+Z` to undo and `E` to erase annotations.
+
+## DemoType
+
+In the Homebrew build, DemoType types text from the input file selected in Settings.
+Use **Clear** beside **Input file** to remove that selection immediately without
+deleting the file, changing the shortcut, speed or manual mode, or interrupting
+active typing. Clear is disabled when no file is selected; **...** remains
+available to choose another file, and canceling the picker leaves the selection
+unchanged. The next activation without a selected file reports the existing
+"No DemoType file specified" error rather than replaying a cached script.
+Unlike Windows, Mac does not use clipboard text as an alternative script source.
+DemoType remains unavailable in the Mac App Store build.
 
 ## Snip And OCR
 

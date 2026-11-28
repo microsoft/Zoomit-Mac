@@ -49,6 +49,7 @@ public enum SelfTestRunner {
         try testFirstLaunchFlag()
         #if !ZOOMIT_APP_STORE
         try testDemoTypeSettingsRoundTrip()
+        try testDemoTypeFileClearControls()
         try testDemoTypeScriptCleaningAndTokens()
         try testDemoTypeScriptDecoding()
         try testDemoTypeConfiguredFileIgnoresPasteboard()
@@ -612,6 +613,84 @@ public enum SelfTestRunner {
         try expect(store.load().demoTypeSpeed == 100, "Expected DemoType speed to clamp to the Windows slider maximum")
 
         defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private static func testDemoTypeFileClearControls() throws {
+        let suiteName = "ZoomItMacSelfTest.DemoTypeClear.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            throw SelfTestError.failure("Could not create DemoType Clear test UserDefaults suite")
+        }
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZoomItMacSelfTest-\(UUID().uuidString).txt")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        let script = Data("selected script[end]".utf8)
+        try script.write(to: fileURL, options: .atomic)
+        let store = UserDefaultsSettingsStore(defaults: defaults)
+        var settings = AppSettings.defaults
+        settings.demoTypeHotKeyCode = 15
+        settings.demoTypeHotKeyModifiers = NSEvent.ModifierFlags([.control, .option]).rawValue
+        settings.demoTypeSpeed = 84
+        settings.demoTypeUserDriven = true
+        store.save(settings)
+        _ = NSApplication.shared
+        let controller = SettingsWindowController(
+            settingsStore: store,
+            onHotKeyChange: {},
+            onSuspendHotkeys: {},
+            onResumeHotkeys: {},
+            onRequestMicrophone: {},
+            onRequestSpeechRecognition: {},
+            onRequestCamera: {},
+            onOpenTrimEditor: {},
+            userSelectedResourceAccess: UserDefaultsUserSelectedResourceAccess(defaults: defaults)
+        )
+        let tab = controller.makeDemoTypeTab()
+        func descendants(of view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap { descendants(of: $0) }
+        }
+        let controls = descendants(of: tab)
+        guard let clear = controls.first(where: { $0.identifier?.rawValue == "ZoomItDemoTypeClearButton" }) as? NSButton,
+              let browse = controls.first(where: { $0.identifier?.rawValue == "ZoomItDemoTypeBrowseButton" }) as? NSButton,
+              let field = controls.first(where: { $0.identifier?.rawValue == "ZoomItDemoTypeFile" }) as? NSTextField else {
+            throw SelfTestError.failure("Expected DemoType file, Browse, and Clear controls")
+        }
+        try expect(!clear.isEnabled && browse.isEnabled, "Expected only Browse to be enabled without a file")
+        try expect(field.stringValue == "No file selected", "Expected the empty DemoType file description")
+
+        controller.setDemoTypeFile(fileURL.path)
+        settings.demoTypeFile = fileURL.path
+        try expect(store.load() == settings, "Expected file selection to preserve all other settings")
+        try expect(clear.isEnabled && field.stringValue == fileURL.path, "Expected selecting a file to enable Clear")
+        let scriptController = DemoTypeController(settingsStore: store)
+        let loadedScript = try scriptController.configuredTextForTesting()
+        try expect(loadedScript == "selected script[end]", "Expected the selected script to be cached before Clear")
+
+        clear.performClick(nil)
+        settings.demoTypeFile = ""
+        try expect(store.load() == settings, "Expected Clear to persist only an empty file selection")
+        try expect(defaults.string(forKey: "demoTypeFile") == "", "Expected Clear to overwrite the persisted path")
+        try expect(!clear.isEnabled && browse.isEnabled, "Expected Clear to disable itself without disabling Browse")
+        try expect(field.stringValue == "No file selected", "Expected Clear to restore the empty description")
+        let preservedScript = try Data(contentsOf: fileURL)
+        try expect(preservedScript == script, "Expected Clear to leave the source file unchanged")
+        do {
+            _ = try scriptController.configuredTextForTesting()
+            throw SelfTestError.failure("Expected Clear to prevent a cached script from being replayed")
+        } catch let error as SelfTestError {
+            throw error
+        } catch {
+            try expect(error.localizedDescription == "No DemoType file specified", "Expected the existing no-source error after Clear")
+        }
+
+        controller.setDemoTypeFile(fileURL.path)
+        settings.demoTypeFile = fileURL.path
+        try expect(store.load() == settings, "Expected reselecting a file to preserve all other settings")
+        try expect(clear.isEnabled && browse.isEnabled && field.stringValue == fileURL.path, "Expected reselecting a file to restore both controls")
+        let reselectedScript = try scriptController.configuredTextForTesting()
+        try expect(reselectedScript == loadedScript, "Expected the reselected script to remain usable")
     }
 
     private static func testDemoTypeScriptCleaningAndTokens() throws {
