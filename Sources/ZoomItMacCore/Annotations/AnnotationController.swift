@@ -301,33 +301,27 @@ final class AnnotationController {
         let ux: CGFloat = length > 0 ? dx / length : 1
         let uy: CGFloat = length > 0 ? dy / length : 0
 
-        // Slightly larger than ZoomIt's head (penWidth * 2.5 / 1.5) for a more
-        // visible arrowhead.
-        let headLength = width * 3.5
-        let headHalfWidth = width * 2.0
+        // Match Windows ZoomIt's DrawArrow geometry and full-width rounded stroke.
+        let headLength = width * 2.5
+        let headHalfWidth = width * 1.5
+        let neckLength = headLength / 2
 
-        // Base midpoint, backed off from the tip along the shaft.
-        let baseX = tip.x - ux * headLength
-        let baseY = tip.y - uy * headLength
-        // Wings perpendicular to the shaft.
-        let left = CGPoint(x: baseX - uy * headHalfWidth, y: baseY + ux * headHalfWidth)
-        let right = CGPoint(x: baseX + uy * headHalfWidth, y: baseY - ux * headHalfWidth)
-        // Indented base center for a concave (nicer) arrowhead.
-        let mid = CGPoint(x: tip.x - ux * headLength / 2, y: tip.y - uy * headLength / 2)
+        func point(back: CGFloat, side: CGFloat = 0) -> CGPoint {
+            CGPoint(x: tip.x - ux * back - uy * side, y: tip.y - uy * back + ux * side)
+        }
 
-        // Shaft runs from the tail to the indented base of the head.
+        context.setStrokeColor(color.cgColor)
+        // Keep the shaft's native line rasterization while matching the Windows head.
         context.move(to: tail)
-        context.addLine(to: mid)
+        context.addLine(to: point(back: neckLength))
         context.strokePath()
 
-        // Filled arrowhead: tip -> left wing -> indented mid -> right wing.
-        context.setFillColor(color.cgColor)
-        context.beginPath()
         context.move(to: tip)
-        context.addLine(to: left)
-        context.addLine(to: mid)
-        context.addLine(to: right)
-        context.closePath()
-        context.fillPath()
+        context.addLine(to: point(back: neckLength))
+        context.addLine(to: point(back: headLength, side: headHalfWidth))
+        context.addLine(to: tip)
+        context.addLine(to: point(back: headLength, side: -headHalfWidth))
+        context.addLine(to: point(back: neckLength))
+        context.strokePath()
     }
 }

@@ -41,6 +41,9 @@ public enum SelfTestRunner {
         try testUndoAndClear()
         try testTypingAnnotations()
         try testAnnotationRenderingTouchesPixels()
+        try testArrowHeadRendering()
+        try testArrowWidthAndShortStrokes()
+        try testArrowHighlightRendering()
         try testSettingsRoundTrip()
         try testSnipDictationStateFinalization()
         try testSnipDictationKeyHandling()
@@ -367,6 +370,112 @@ public enum SelfTestRunner {
         }
 
         try expect(touchedPixel, "Expected annotation rendering to modify offscreen bitmap pixels")
+    }
+
+    private static func testArrowHeadRendering() throws {
+        let tip = CGPoint(x: 200, y: 160)
+        for width: CGFloat in [1, 5, 12, 17] {
+            for direction in 0..<8 {
+                let angle = CGFloat(direction) * .pi / 4
+                let ux = cos(angle), uy = sin(angle)
+                let tail = CGPoint(x: tip.x - ux * 96, y: tip.y - uy * 96)
+                let pixels = try renderArrowTestPixels(tail: tail, tip: tip, width: width)
+                var closestTipDistance = CGFloat.infinity
+                var furthestProjection = -CGFloat.infinity
+                for offset in stride(from: 0, to: pixels.count, by: 4) where pixels[offset + 3] > 0 {
+                    let dx = CGFloat(offset / 4 % 320) + 0.5 - tip.x
+                    let dy = CGFloat(offset / 4 / 320) + 0.5 - tip.y
+                    closestTipDistance = min(closestTipDistance, hypot(dx, dy))
+                    furthestProjection = max(furthestProjection, dx * ux + dy * uy)
+                }
+                try expect(abs(furthestProjection - width / 2) <= 1,
+                           "The Windows-style rounded tip must extend half a pen width beyond its anchor")
+                try expect(closestTipDistance < 1.5, "The arrow tip must remain at its anchor")
+                if width >= 5 {
+                    let x = Int(floor(tip.x - ux * 2.5 * width - uy * 1.7 * width))
+                    let y = Int(floor(tip.y - uy * 2.5 * width + ux * 1.7 * width))
+                    try expect(pixels[(y * 320 + x) * 4 + 3] > 200,
+                               "The Windows-style head must retain its full-width rounded barbs")
+                }
+            }
+        }
+    }
+
+    private static func testArrowWidthAndShortStrokes() throws {
+        let tip = CGPoint(x: 200, y: 160)
+        for width: CGFloat in [1, 5, 12, 17] {
+            for length in [CGFloat(0), 1, width * 3.5 - 0.25] {
+                let tail = CGPoint(x: tip.x - length, y: tip.y)
+                let arrow = try renderArrowTestPixels(tail: tail, tip: tip, width: width)
+                let line = try renderArrowTestPixels(tool: .line, tail: tail, tip: tip, width: width)
+                try expect(arrow == line, "Short arrows must keep the original plain-line fallback")
+            }
+            let thresholdTail = CGPoint(x: tip.x - width * 3.5, y: tip.y)
+            let thresholdArrow = try renderArrowTestPixels(tail: thresholdTail, tip: tip, width: width)
+            let thresholdLine = try renderArrowTestPixels(tool: .line, tail: thresholdTail, tip: tip, width: width)
+            try expect(thresholdArrow != thresholdLine, "The head must appear at the original length threshold")
+            let arrow = try renderArrowTestPixels(width: width)
+            let longer = try renderArrowTestPixels(tail: CGPoint(x: 20, y: 160), width: width)
+            let line = try renderArrowTestPixels(tool: .line, width: width)
+            let headStart = Int(tip.x - 4 * width)
+            for y in 0..<320 {
+                let row = y * 320 * 4
+                try expect(arrow[row..<(row + headStart * 4)] == line[row..<(row + headStart * 4)],
+                           "The shaft must retain the original line width, color and round tail")
+                try expect(arrow[(row + headStart * 4)..<(row + 320 * 4)] == longer[(row + headStart * 4)..<(row + 320 * 4)],
+                           "Changing arrow length must not resize the head or shaft")
+            }
+        }
+        var heights: [Int] = []
+        for width: CGFloat in [4, 8] {
+            let pixels = try renderArrowTestPixels(width: width)
+            let rows = (0..<320).filter { y in
+                (0..<320).contains { x in pixels[(y * 320 + x) * 4 + 3] > 0 }
+            }
+            guard let first = rows.first, let last = rows.last else {
+                throw SelfTestError.failure("Expected a visible arrowhead")
+            }
+            heights.append(last - first + 1)
+            try expect(abs(CGFloat(last - first + 1) - 4 * width) <= 2,
+                       "The Windows-style head must span four pen widths including its rounded stroke")
+        }
+        try expect(abs(heights[1] - 2 * heights[0]) <= 2,
+                   "Doubling the pen width must double the rendered head size")
+    }
+
+    private static func testArrowHighlightRendering() throws {
+        let pixels = try renderArrowTestPixels(width: 8, alpha: AnnotationStyle.highlightAlpha)
+        let alphas = stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }
+        try expect(alphas.max() == 128, "The shaft and head must share a single highlight opacity")
+        let neck = (160 * 320 + 179) * 4
+        try expect(pixels[neck + 3] == 128, "Overlapping shaft and head must not darken a highlight")
+    }
+
+    private static func renderArrowTestPixels(
+        tool: AnnotationTool = .arrow,
+        tail: CGPoint = CGPoint(x: 60, y: 160),
+        tip: CGPoint = CGPoint(x: 200, y: 160),
+        width: CGFloat,
+        alpha: CGFloat = 1
+    ) throws -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: 320 * 320 * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: 320, height: 320, bitsPerComponent: 8,
+                bytesPerRow: 320 * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                throw SelfTestError.failure("Could not create arrow rendering context")
+            }
+            context.translateBy(x: 0, y: 320)
+            context.scaleBy(x: 1, y: -1)
+            let controller = AnnotationController()
+            controller.currentStyle = AnnotationStyle(color: .red, rootWidth: width, alpha: alpha)
+            controller.begin(at: tip, tool: tool)
+            controller.end(at: tail)
+            controller.render(in: context, bounds: CGRect(x: 0, y: 0, width: 320, height: 320))
+        }
+        return pixels
     }
 
     private static func testSettingsRoundTrip() throws {
